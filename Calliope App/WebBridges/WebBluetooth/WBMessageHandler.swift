@@ -26,11 +26,14 @@ import Dispatch
 
 open class WBMessageHandler: NSObject, WKScriptMessageHandler
 {
-    private weak var webView: WBWebView?
+    static let handlerName = "bluetooth"
+    private weak var webView: WKWebView?
     private let connection: DeviceConnectionService
     private var disconnectSubscription: AnyCancellable?
+    // Last subframe that used the bridge, so disconnect events also reach e.g. the MakeCode simulator
+    private var lastSubframe: WKFrameInfo?
     
-    init(webView: WBWebView, connection: DeviceConnectionService) {
+    init(webView: WKWebView, connection: DeviceConnectionService) {
         self.webView = webView
         self.connection = connection
         super.init()
@@ -57,6 +60,9 @@ open class WBMessageHandler: NSObject, WKScriptMessageHandler
         guard let trans = WBTransaction(withMessage: message) else {
             /* The transaction will have handled the error */
             return
+        }
+        if !message.frameInfo.isMainFrame {
+            lastSubframe = message.frameInfo
         }
         
         self.triageManagerRequests(transaction: trans)
@@ -135,23 +141,26 @@ open class WBMessageHandler: NSObject, WKScriptMessageHandler
             calliope.writeCharacteristicValue(transaction: transaction)
 
         case .startNotifications:
-            calliope.startNotifications(transaction: transaction, onNotificationCallback: onNotificationReceived)
+            let frame = transaction.frame
+            calliope.startNotifications(transaction: transaction) { [weak self] deviceUUID, characteristicUUID, value in
+                self?.onNotificationReceived(deviceUUID: deviceUUID, characteristicUUID: characteristicUUID, characteristicValue: value, frame: frame)
+            }
             
         case .stopNotifications:
             calliope.stopNotifications(transaction: transaction)
         }
     }
     
-    func onNotificationReceived(deviceUUID: String, characteristicUUID: String, characteristicValue: String) {
+    func onNotificationReceived(deviceUUID: String, characteristicUUID: String, characteristicValue: String, frame: WKFrameInfo?) {
         guard let webView = self.webView else {
             LogNotify.log("No webview attached to this message handler. This should not happen.", level: LogNotify.LEVEL.ERROR)
             return
         }
-        webView.threadsafeEvaluateJavaScript("receiveCharacteristicValueNotification(" +
+        webView.evaluateJavaScriptOnMain("receiveCharacteristicValueNotification(" +
                 "'\(deviceUUID)', " +
                 "\(characteristicUUID.lowercased().jsonify()), " +
                 "\(characteristicValue)" +
-                ")")
+                ")", in: frame)
     }
     
     func onDeviceDisconnect(_ uuid: String) {
@@ -159,6 +168,10 @@ open class WBMessageHandler: NSObject, WKScriptMessageHandler
             LogNotify.log("No webview attached to this message handler. This should not happen.", level: LogNotify.LEVEL.ERROR)
             return
         }
-        webView.threadsafeEvaluateJavaScript("window.receiveDeviceDisconnectEvent('\(uuid)');\n")
+        let script = "window.receiveDeviceDisconnectEvent('\(uuid)');\n"
+        webView.evaluateJavaScriptOnMain(script, in: nil)
+        if let lastSubframe {
+            webView.evaluateJavaScriptOnMain(script, in: lastSubframe)
+        }
     }
 }

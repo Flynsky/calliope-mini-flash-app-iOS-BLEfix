@@ -393,6 +393,8 @@ final class EditorWebView: UIView {
     /// download-capture path and routes Campus's BLE/flash/GATT through
     /// the WKScriptMessageHandler.
     private var proxyMessageHandler: CalliopeProxyMessageHandler?
+    // Web Bluetooth for embedded frames, e.g. the Jacdac dashboard in the MakeCode simulator
+    private var webBluetoothHandler: WBMessageHandler?
     
     private var latestDownloadedTargetFile: URL?
     private var urlObservation: NSKeyValueObservation?
@@ -526,6 +528,12 @@ final class EditorWebView: UIView {
                 handler,
                 name: CalliopeProxyMessageHandler.handlerName
             )
+        } else {
+            let liveController = webView.configuration.userContentController
+            WBWebView.polyfillUserScripts(subframesOnly: true).forEach(liveController.addUserScript)
+            let handler = WBMessageHandler(webView: webView, connection: connection)
+            self.webBluetoothHandler = handler
+            liveController.add(handler, name: WBMessageHandler.handlerName)
         }
 
         // Configure scroll view to better handle touches in web content
@@ -602,6 +610,12 @@ final class EditorWebView: UIView {
                 forName: CalliopeProxyMessageHandler.handlerName
             )
             proxyMessageHandler = nil
+        }
+        if webBluetoothHandler != nil {
+            webView?.configuration.userContentController.removeScriptMessageHandler(
+                forName: WBMessageHandler.handlerName
+            )
+            webBluetoothHandler = nil
         }
     }
 }

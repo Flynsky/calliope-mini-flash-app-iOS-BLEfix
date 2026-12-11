@@ -24,7 +24,7 @@ import UIKit
 import WebKit
 
 class WBWebView: WKWebView, WKNavigationDelegate {
-    let webBluetoothHandlerName = "bluetooth"
+    let webBluetoothHandlerName = WBMessageHandler.handlerName
     private var _wbMessageHandler: WBMessageHandler?
     var wbMessageHandler: WBMessageHandler? {
         get {
@@ -96,7 +96,16 @@ class WBWebView: WKWebView, WKNavigationDelegate {
             completionHandler: {}
         )
 
-        // Load js
+        WBWebView.polyfillUserScripts(subframesOnly: false).forEach(userController.addUserScript)
+
+        // WKWebView static config
+        self.translatesAutoresizingMaskIntoConstraints = false
+        self.allowsBackForwardNavigationGestures = true
+    }
+
+    // MARK: - API
+    static func polyfillUserScripts(subframesOnly: Bool) -> [WKUserScript] {
+        var scripts: [WKUserScript] = []
         for jsfilename in [
             "WBUtils",
             "WBEventTarget",
@@ -107,31 +116,21 @@ class WBWebView: WKWebView, WKNavigationDelegate {
             "WBBluetoothRemoteGATTCharacteristic",
             "WBPolyfill",
         ] {
-            guard let filePath = Bundle(for: WBWebView.self).path(forResource: jsfilename, ofType: "js") else {
-                NSLog("Failed to find polyfill \(jsfilename)")
-                return
+            guard let filePath = Bundle(for: WBWebView.self).path(forResource: jsfilename, ofType: "js"),
+                  let polyfillScriptContent = try? String(contentsOfFile: filePath, encoding: .utf8)
+            else {
+                NSLog("Failed to load polyfill \(jsfilename)")
+                return []
             }
-            var polyfillScriptContent: String
-            do {
-                polyfillScriptContent = try NSString(contentsOfFile: filePath, encoding: String.Encoding.utf8.rawValue) as String
-            } catch _ {
-                NSLog("Error loading polyfil")
-                return
-            }
-            let userScript = WKUserScript(
-                source: polyfillScriptContent,
-                injectionTime: .atDocumentStart,
-                forMainFrameOnly: false
-            )
-            userController.addUserScript(userScript)
+            // WKUserScript cannot target only subframes, so the script checks it itself
+            let source = subframesOnly
+                ? "if (window !== window.top) {\n\(polyfillScriptContent)\n}"
+                : polyfillScriptContent
+            scripts.append(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         }
-
-        // WKWebView static config
-        self.translatesAutoresizingMaskIntoConstraints = false
-        self.allowsBackForwardNavigationGestures = true
+        return scripts
     }
 
-    // MARK: - API
     open func addNavigationDelegate(_ del: WKNavigationDelegate) {
         self._navDelegates.append(del)
     }
@@ -170,17 +169,19 @@ class WBWebView: WKWebView, WKNavigationDelegate {
     }
 
     public func threadsafeEvaluateJavaScript(_ javaScript: String) {
+        evaluateJavaScriptOnMain(javaScript, in: nil)
+    }
+}
+
+extension WKWebView {
+    // A nil frame means the main frame
+    func evaluateJavaScriptOnMain(_ javaScript: String, in frame: WKFrameInfo?) {
         DispatchQueue.main.async {
-            self.evaluateJavaScript(
-                javaScript,
-                completionHandler: {
-                    _,
-                    error in
-                    if let err = error {
-                        LogNotify.log("Error evaluating javascript: \(err)", level: LogNotify.LEVEL.ERROR)
-                    }
+            self.evaluateJavaScript(javaScript, in: frame, in: .page) { result in
+                if case .failure(let error) = result {
+                    LogNotify.log("Error evaluating javascript: \(error)", level: LogNotify.LEVEL.ERROR)
                 }
-            )
+            }
         }
     }
 }

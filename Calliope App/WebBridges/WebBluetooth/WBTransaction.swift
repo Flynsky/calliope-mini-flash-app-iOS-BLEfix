@@ -38,16 +38,18 @@ class WBTransaction: Equatable, CustomStringConvertible {
     let id: Int // The unique ID for this transaction which is provided for us by the web page
     let typeComponents: [String]
     let messageData: [String: AnyObject]
-    weak var webView: WBWebView? // The web view that initiated this transaction, and where we can send the response.
+    weak var webView: WKWebView? // The web view that initiated this transaction, and where we can send the response.
+    let frame: WKFrameInfo? // The frame that sent the request; nil means the main frame
     var completionHandlers = [(WBTransaction, Bool) -> Void]()
     var resolved: Bool = false
     
     // ========== Initializers ==========
-    init(id: Int, typeComponents: [String], messageData: [String: AnyObject], webView: WKWebView?){
+    init(id: Int, typeComponents: [String], messageData: [String: AnyObject], webView: WKWebView?, frame: WKFrameInfo? = nil){
         self.id = id
         self.typeComponents = typeComponents
         self.messageData = messageData
-        self.webView = webView as? WBWebView
+        self.webView = webView
+        self.frame = frame
     }
     
     convenience init?(withMessage message: WKScriptMessage) {
@@ -59,13 +61,11 @@ class WBTransaction: Equatable, CustomStringConvertible {
             let messageData = messageBody["data"] as? [String: AnyObject] else {
             LogNotify.log("Bad WebKit request received \(message.body)", level: LogNotify.LEVEL.ERROR)
             
-            if let webView = message.webView as? WBWebView {
-                webView.threadsafeEvaluateJavaScript("receiveMessage('badrequest');")
-            }
+            message.webView?.evaluateJavaScriptOnMain("receiveMessage('badrequest');", in: message.frameInfo)
            return nil
         }
         let typeComponents = typeString.components(separatedBy: ":")
-        self.init(id: id, typeComponents: typeComponents, messageData: messageData, webView: message.webView)
+        self.init(id: id, typeComponents: typeComponents, messageData: messageData, webView: message.webView, frame: message.frameInfo)
     }
     
     /*
@@ -125,7 +125,7 @@ class WBTransaction: Equatable, CustomStringConvertible {
         }
         
         if let wv = self.webView {
-            wv.threadsafeEvaluateJavaScript(commandString)
+            wv.evaluateJavaScriptOnMain(commandString, in: self.frame)
         }
         else {
             LogNotify.log("Webview not configured on transaction or dealloced", level: LogNotify.LEVEL.ERROR)

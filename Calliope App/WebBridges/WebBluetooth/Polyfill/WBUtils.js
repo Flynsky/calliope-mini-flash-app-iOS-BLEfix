@@ -100,27 +100,23 @@ uk.co.greenparksoftware.wbutils = {
 
 
 (function () {
-  let levelHandlers = {
-    log: console.log,
-    warn: console.warn,
-    error: console.error,
-  };
-  function consoleLog(level, message, ...args) {
-    window.webkit.messageHandlers.logger.postMessage({level, message: `${message}`});
-    if (levelHandlers[level]) {
-        levelHandlers[level].call(window.console, message, ...args);
-    }
+  // Only web views that register the native logger forward console output; others keep their console as is
+  const logger = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.logger;
+  if (!logger) {
+    return;
   }
-  window.console = {
-    debug: (...args) => consoleLog('debug', ...args),
-    info: (...args) => consoleLog('log', ...args),
-    log: (...args) => consoleLog('log', ...args),
-    warn: (...args) => consoleLog('warn', ...args),
-    error: (...args) => consoleLog('error', ...args),
-    dir: (...args) => consoleLog('log', ...args),
-  };
+  const levels = {debug: 'debug', info: 'log', log: 'log', warn: 'warn', error: 'error', dir: 'log'};
+  Object.keys(levels).forEach(function (name) {
+    const original = window.console[name];
+    window.console[name] = function (message, ...args) {
+      logger.postMessage({level: levels[name], message: `${message}`});
+      if (original) {
+        original.call(window.console, message, ...args);
+      }
+    };
+  });
   window.addEventListener('error', function (event) {
-    consoleLog('error', `Uncaught error on ${event.filename || "<no filename>"}:${event.lineno || "<no lineno>"} – "${event.message}" ${event.error}`);
+    logger.postMessage({level: 'error', message: `Uncaught error on ${event.filename || "<no filename>"}:${event.lineno || "<no lineno>"} – "${event.message}" ${event.error}`});
   });
 })();
 
