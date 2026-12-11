@@ -95,6 +95,9 @@ enum CalliopeService: String, CaseIterable, Codable {
     /// discovered wholesale via `discoverCharacteristics(nil, …)`.
     case mbitMore = "0B50F3E4-607F-4151-9091-7D008D6FFC5C"
 
+    // Jacdac over BLE, bridged to the Jacdac dashboard in the MakeCode simulator via Web Bluetooth
+    case jacdac = "F8530001-A97F-49F5-A554-3E373FBEA2D5"
+
     case empty = "1111"
 }
 
@@ -254,6 +257,12 @@ enum CalliopeCharacteristic: String, CaseIterable {
     // Microbit Utility Characteristic to send request to and will provide the corresponding data
     case microbitUtilityCharacterisitc = "E95D0002-251D-470A-A062-FA1922DFA9A8"
 
+    // Jacdac packets from the Calliope (notify)
+    case jacdacTx = "F8530002-A97F-49F5-A554-3E373FBEA2D5"
+    // Jacdac packets to the Calliope (write without response)
+    case jacdacRx = "F8530003-A97F-49F5-A554-3E373FBEA2D5"
+    case jacdacDiagnostics = "F8530004-A97F-49F5-A554-3E373FBEA2D5"
+
     var uuid: CBUUID {
         return rawValue.uuid
     }
@@ -335,6 +344,7 @@ struct CalliopeBLEProfile {
         .partialFlashing: [.partialFlashing],
         .secureDfuService: [.secureDfuCharacteristic, .secureDfuCharacteristicWithoutBond, .secureDfuCharacteristicDfuMode],
         .microbitUtilityService: [.microbitUtilityCharacterisitc],
+        .jacdac: [.jacdacTx, .jacdacRx, .jacdacDiagnostics],
     ]
 
     ///inverted map of characteristics and corresponding services (there are some ambiguities, which we ignore)

@@ -13,7 +13,7 @@ class CalliopeAPI: BLECalliope {
 	private var updateListeners: [CalliopeCharacteristic: Any] = [:]
 
 	static let services: Set<CalliopeService> =
-		[.partialFlashing, .microbitUtilityService, .led, .touchPin, .accelerometer, .magnetometer, .uart, .rgbLed, .microphone, .speaker, .brightness, .button, .temperature, .gesture]
+		[.partialFlashing, .microbitUtilityService, .led, .touchPin, .accelerometer, .magnetometer, .uart, .rgbLed, .microphone, .speaker, .brightness, .button, .temperature, .gesture, .jacdac]
 
 	override var optionalServices: Set<CalliopeService> {
 		return CalliopeAPI.services

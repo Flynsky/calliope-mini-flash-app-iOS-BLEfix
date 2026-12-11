@@ -32,7 +32,7 @@ class DiscoveredDevice: NSObject, CBPeripheralDelegate {
     // type and Blocks runtime version. It is intentionally absent from
     // `CalliopeBLEProfile.serviceCharacteristicMap`, so its characteristics are
     // discovered wholesale via `discoverCharacteristics(nil, …)`.
-    static var discoverableServices: Set<CalliopeService> = [.secureDfuService, .dfuControlService, .partialFlashing, .microbitUtilityService, .accelerometer, .magnetometer, .led, .temperature, .uart, .mbitMore]
+    static var discoverableServices: Set<CalliopeService> = [.secureDfuService, .dfuControlService, .partialFlashing, .microbitUtilityService, .accelerometer, .magnetometer, .led, .temperature, .uart, .mbitMore, .jacdac]
     static var discoverableServicesUUIDs: Set<CBUUID> = Set(
         discoverableServices.map {
             $0.uuid
