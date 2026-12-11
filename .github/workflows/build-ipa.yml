@@ -1,0 +1,56 @@
+# Builds an unsigned Debug .ipa for testing on a device; sign and install it with e.g. Sideloader.
+name: Build unsigned IPA
+
+on:
+  push:
+    branches-ignore: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build for device without signing
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -workspace "Calliope App.xcworkspace" \
+            -scheme "Calliope App" \
+            -configuration Debug \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          test -d "build/Build/Products/Debug-iphoneos/Calliope App.app"
+
+      - name: Package .ipa
+        run: |
+          mkdir Payload
+          cp -R "build/Build/Products/Debug-iphoneos/Calliope App.app" Payload/
+          zip -qry "CalliopeApp-dev-${GITHUB_SHA::7}.ipa" Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CalliopeApp-dev-ipa
+          path: CalliopeApp-dev-*.ipa
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 7
